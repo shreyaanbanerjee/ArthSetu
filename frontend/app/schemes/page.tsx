@@ -21,7 +21,7 @@ export default function SchemesPage() {
       method: "POST",
       headers: { "ngrok-skip-browser-warning": "true","Content-Type": "application/json"},
       body: JSON.stringify({
-        user_id: "demo-user",
+        user_id: "citizen_default",
         message: "Which schemes am I eligible for?",
         profile_updates: {occupation, monthly_income_inr: Number(income), land_ownership: occupation === "farmer"},
       }),

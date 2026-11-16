@@ -132,7 +132,7 @@ async def chat_handler(request: Request) -> JSONResponse:
         body = await request.json()
     except Exception:
         body = {}
-    user_id = body.get("user_id", "demo-user")
+    user_id = body.get("user_id", "citizen_default")
     message = body.get("message", "")
     profile_updates = body.get("profile_updates", {})
 
@@ -178,7 +178,7 @@ async def chat_stream_handler(request: Request) -> StreamingResponse:
         body = await request.json()
     except Exception:
         body = {}
-    user_id = body.get("user_id", "demo-user")
+    user_id = body.get("user_id", "citizen_default")
     message = body.get("message", "")
     profile_updates = body.get("profile_updates", {})
 
@@ -344,12 +344,12 @@ async def cedar_stats_handler(request: Request) -> JSONResponse:
 # Profile & Session Handlers
 
 async def get_profile_handler(request: Request) -> JSONResponse:
-    user_id = request.path_params.get("user_id", "demo-user")
+    user_id = request.path_params.get("user_id", "citizen_default")
     return JSONResponse(get_user_profile(user_id))
 
 
 async def post_profile_handler(request: Request) -> JSONResponse:
-    user_id = request.path_params.get("user_id", "demo-user")
+    user_id = request.path_params.get("user_id", "citizen_default")
     try:
         body = await request.json()
         updates = body.get("updates", body)
@@ -359,12 +359,12 @@ async def post_profile_handler(request: Request) -> JSONResponse:
 
 
 async def get_session_handler(request: Request) -> JSONResponse:
-    user_id = request.path_params.get("user_id", "demo-user")
+    user_id = request.path_params.get("user_id", "citizen_default")
     return JSONResponse(get_latest_session(user_id))
 
 
 async def get_history_handler(request: Request) -> JSONResponse:
-    user_id = request.path_params.get("user_id", "demo-user")
+    user_id = request.path_params.get("user_id", "citizen_default")
     from core.memory import get_full_history
     return JSONResponse(get_full_history(user_id))
 
@@ -392,7 +392,7 @@ async def chat_validate_handler(request: Request) -> JSONResponse:
         body = await request.json()
     except Exception:
         body = {}
-    user_id = body.get("user_id", "demo-user")
+    user_id = body.get("user_id", "citizen_default")
     message = body.get("message", "")
     profile_updates = body.get("profile_updates", {})
     use_llm = bool(body.get("use_llm_judge", False))

@@ -201,7 +201,7 @@ export default function ArthSetuApp() {
 
   // User Profile
   const [profile, setProfile] = useState<UserProfile>({
-    user_id: "demo-user",
+    user_id: "citizen_default",
     name: "रामेश्वर कुमार",
     language: "hi",
     occupation: "स्ट्रीट वेंडर (फल विक्रेता)",

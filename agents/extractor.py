@@ -77,7 +77,7 @@ Output purely JSON without any markdown formatting.
             
             if valid_updates:
                 from core.memory import upsert_user_profile
-                new_profile = upsert_user_profile(state.get("user_id", "demo-user"), valid_updates)
+                new_profile = upsert_user_profile(state.get("user_id", "citizen_default"), valid_updates)
                 state["user_profile"] = new_profile
                 state["profile_updated_dynamically"] = True
     except Exception as e:

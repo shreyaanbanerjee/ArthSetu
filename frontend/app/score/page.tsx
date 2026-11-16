@@ -15,7 +15,7 @@ export default function ScorePage() {
 
   useEffect(() => {
     const apiBase = getApiUrl();
-    fetch(`${apiBase}/api/v1/session/demo-user`, { headers: { "ngrok-skip-browser-warning": "true" } }).then((r) => r.json()).then(setSession).catch(() => setSession(null));
+    fetch(`${apiBase}/api/v1/session/citizen_default`, { headers: { "ngrok-skip-browser-warning": "true" } }).then((r) => r.json()).then(setSession).catch(() => setSession(null));
   }, []);
 
   const score = session?.arth_score_update || {

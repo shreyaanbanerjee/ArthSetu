@@ -12,8 +12,8 @@ os.environ.setdefault("AWS_EC2_METADATA_DISABLED", "true")
 os.environ.setdefault("AWS_DEFAULT_REGION", "ap-south-1")
 
 
-APP_ENV: Final[str] = os.getenv("APP_ENV", "local")
-DEMO_MODE: Final[bool] = os.getenv("DEMO_MODE", "true").lower() in {"1", "true", "yes"}
+APP_ENV: Final[str] = os.getenv("APP_ENV", "production")
+DEMO_MODE: Final[bool] = os.getenv("DEMO_MODE", "false").lower() in {"1", "true", "yes"}
 API_BASE_URL: Final[str] = os.getenv("API_BASE_URL", "http://localhost:8000")
 FRONTEND_ORIGIN: Final[str] = os.getenv("FRONTEND_ORIGIN", "http://localhost:3000")
 
@@ -48,7 +48,7 @@ USE_STRANDS: Final[bool] = os.getenv("USE_STRANDS", "true").lower() in {"1", "tr
 # DPI and reporting
 DPI_MODE: Final[str] = os.getenv("DPI_MODE", "simulation")
 NPCI_API_BASE: Final[str | None] = os.getenv("NPCI_API_BASE_URL")
-NPCI_MERCHANT_ID: Final[str] = os.getenv("NPCI_MERCHANT_ID", "ARTHSETU-DEMO")
+NPCI_MERCHANT_ID: Final[str] = os.getenv("NPCI_MERCHANT_ID", "ARTHSETU-PRODUCTION")
 RBI_SACHET_URL: Final[str] = os.getenv("RBI_SACHET_URL", "https://sachet.rbi.org.in")
 
 # WhatsApp via Twilio

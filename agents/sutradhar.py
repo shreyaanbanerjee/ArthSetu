@@ -194,7 +194,7 @@ def _synthesize_with_llm(state: dict[str, Any]) -> str | None:
 
     # Multi-turn conversation memory — inject recent context
     from core.memory import get_recent_context
-    conversation_history = get_recent_context(state.get("user_id", "demo-user"), limit=5)
+    conversation_history = get_recent_context(state.get("user_id", "citizen_default"), limit=5)
     history_block = ""
     if conversation_history:
         history_block = f"\n\nRecent Conversation History (for context continuity):\n{conversation_history}\n\nUse this history to understand follow-up questions, references to previous answers, or continued topics. Do NOT repeat previous answers."
