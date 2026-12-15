@@ -50,7 +50,6 @@ Output purely JSON without any markdown formatting.
             prompt=prompt,
             system_prompt=system_prompt,
             response_format="json",
-            model="llama-3.1-8b-instant" # Fast model for latency
         )
         if not response_text:
             return state

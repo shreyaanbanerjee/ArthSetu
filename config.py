@@ -18,16 +18,16 @@ DEMO_MODE: Final[bool] = os.getenv("DEMO_MODE", "false").lower() in {"1", "true"
 API_BASE_URL: Final[str] = os.getenv("API_BASE_URL", "http://localhost:8000")
 FRONTEND_ORIGIN: Final[str] = os.getenv("FRONTEND_ORIGIN", "http://localhost:3000")
 
-# LLM providers
-GROQ_API_KEY: Final[str | None] = os.getenv("GROQ_API_KEY")
+# LLM providers. Bedrock is used first when a model is set, then Gemini.
+BEDROCK_MODEL_ID: Final[str] = os.getenv("BEDROCK_MODEL_ID", "")
 GEMINI_API_KEY: Final[str | None] = os.getenv("GEMINI_API_KEY")
 
 # Model names
-SUTRADHAR_MODEL: Final[str] = os.getenv("SUTRADHAR_MODEL", "llama-3.1-70b-versatile")
-PRAHARI_MODEL: Final[str] = os.getenv("PRAHARI_MODEL", "llama-3.1-8b-instant")
-BODHAK_MODEL: Final[str] = os.getenv("BODHAK_MODEL", "llama3.1:8b")
-SHILPI_MODEL: Final[str] = os.getenv("SHILPI_MODEL", "llama-3.1-70b-versatile")
-VIVEK_MODEL: Final[str] = os.getenv("VIVEK_MODEL", "gemini-2.5-flash")
+SUTRADHAR_MODEL: Final[str] = os.getenv("SUTRADHAR_MODEL", "default")
+PRAHARI_MODEL: Final[str] = os.getenv("PRAHARI_MODEL", "default")
+BODHAK_MODEL: Final[str] = os.getenv("BODHAK_MODEL", "default")
+SHILPI_MODEL: Final[str] = os.getenv("SHILPI_MODEL", "default")
+VIVEK_MODEL: Final[str] = os.getenv("VIVEK_MODEL", "default")
 
 # Infrastructure
 REDIS_URL: Final[str] = os.getenv("REDIS_URL", "redis://localhost:6379/0")

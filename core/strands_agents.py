@@ -1,6 +1,6 @@
 """
 ArthSetu — Strands-style Multi-Agent System
-Uses the AWS Strands Agents SDK pattern with Groq as the LLM provider.
+Uses the AWS Strands Agents SDK pattern with the shared LLM client in core/llm.py.
 
 Each agent is a proper Strands Agent with registered tools.
 The agents communicate via the Strands A2A protocol.
@@ -19,7 +19,7 @@ import logging
 import re
 from typing import Any, Callable
 
-from config import GROQ_API_KEY, PRAHARI_MODEL, SHILPI_MODEL, SUTRADHAR_MODEL
+from config import PRAHARI_MODEL, SHILPI_MODEL, SUTRADHAR_MODEL
 from tools.aws_tools import check_scam_network, push_scam_to_sqs, search_opensearch_schemes
 from core.cedar_engine import evaluate_from_prahari_output
 
@@ -44,7 +44,7 @@ class StrandsAgent:
     """Base class for agent dispatch and tool registration."""
 
     name: str = "Agent"
-    model: str = "llama-3.1-8b-instant"
+    model: str = "default"
     system_prompt: str = ""
 
     def __init__(self):

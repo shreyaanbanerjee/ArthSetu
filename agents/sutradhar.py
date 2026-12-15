@@ -108,7 +108,7 @@ def _detect_language(text: str) -> str:
 
 
 def _classify_with_llm(raw: str, detected_lang: str, profile: dict[str, Any]) -> dict[str, str] | None:
-    """Use Gemini/Groq for intent classification tailored with user persona context."""
+    """Use the LLM for intent classification tailored with user persona context."""
     user_persona = format_user_persona(profile)
 
     system_prompt = f"""You are Sutradhar, the orchestrator of ArthSetu, India's AI financial guardian.
@@ -188,7 +188,7 @@ def _classify_locally(raw: str, detected_lang: str) -> dict[str, str]:
 
 
 def _synthesize_with_llm(state: dict[str, Any]) -> str | None:
-    """Use Gemini/Groq for final response synthesis incorporating user persona and conversation history."""
+    """Use the LLM for final response synthesis incorporating user persona and conversation history."""
     profile = state.get("user_profile", {})
     user_persona = format_user_persona(profile)
 

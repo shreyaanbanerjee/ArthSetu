@@ -24,7 +24,7 @@ def vivek_node(state: dict[str, Any]) -> dict[str, Any]:
     return state
 
 def _nudge_with_llm(profile: dict[str, Any], score: dict[str, Any], language: str) -> dict[str, Any] | None:
-    """Use Gemini or Groq to generate customized behavioral nudges and reflections."""
+    """Use the LLM to generate customized behavioral nudges and reflections."""
     user_persona = format_user_persona(profile)
     system_prompt = f"""You are Vivek, ArthSetu's behavioral mirror and financial wisdom agent.
 Your task is to analyze the user's financial profile and their calculated Arth Score, and generate a customized behavioral nudge and reflection tailored to their job, income, and financial situation.

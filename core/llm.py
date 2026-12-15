@@ -1,15 +1,24 @@
-"""Unified LLM calling interface for Gemini and Groq."""
+"""LLM calls: Amazon Bedrock first, Gemini as the backup."""
 
 from __future__ import annotations
 
-import os
 import json
 import logging
+import time
+import urllib.error
+import urllib.request
 from typing import Any
 
-from config import GEMINI_API_KEY, GROQ_API_KEY
+from config import AWS_REGION, BEDROCK_MODEL_ID, GEMINI_API_KEY
 
 logger = logging.getLogger("arthsetu.llm")
+
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
+BEDROCK_PAUSE_SECONDS = 600
+_BEDROCK_REFUSALS = {"AccessDeniedException", "ResourceNotFoundException", "NoCredentialsError"}
+
+_bedrock: Any = None
+_bedrock_retry_at = 0.0
 
 
 def format_user_persona(profile: dict[str, Any]) -> str:
@@ -56,78 +65,112 @@ def format_user_persona(profile: dict[str, Any]) -> str:
     return "User Persona & Financial Situation:\n" + "\n".join(details)
 
 
+def llm_available() -> bool:
+    """Return True if at least one LLM provider is configured."""
+    return bool(BEDROCK_MODEL_ID or GEMINI_API_KEY)
+
+
 def call_llm(
     prompt: str,
     system_prompt: str | None = None,
     response_format: str = "text",
     model: str | None = None,
 ) -> str | None:
-    """Call Gemini 2.5 Flash via high-performance REST API with local fallback."""
+    """Ask Amazon Bedrock, then Gemini. Return None if neither answers, so agents use local rules.
+
+    ``model`` is accepted for compatibility. The model is set by BEDROCK_MODEL_ID.
+    """
+    if BEDROCK_MODEL_ID and time.monotonic() >= _bedrock_retry_at:
+        try:
+            return _call_bedrock(prompt, system_prompt, response_format)
+        except Exception as exc:
+            _pause_bedrock_if_refused(exc)
+            logger.error("Bedrock call failed: %s", exc)
+
     if GEMINI_API_KEY:
         try:
-            import json
-            import urllib.request
-
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={GEMINI_API_KEY}"
-            contents = []
-            if system_prompt:
-                contents.append({"role": "user", "parts": [{"text": f"System context:\n{system_prompt}"}]})
-                contents.append({"role": "model", "parts": [{"text": "Understood. I will act accordingly."}]})
-            contents.append({"role": "user", "parts": [{"text": prompt}]})
-
-            payload: dict[str, Any] = {"contents": contents}
-            if response_format == "json":
-                payload["generationConfig"] = {"responseMimeType": "application/json"}
-
-            req = urllib.request.Request(
-                url,
-                data=json.dumps(payload).encode("utf-8"),
-                headers={"Content-Type": "application/json"},
-                method="POST",
-            )
-            with urllib.request.urlopen(req, timeout=15) as response:
-                result = json.loads(response.read().decode("utf-8"))
-                return result["candidates"][0]["content"]["parts"][0]["text"]
+            return _call_gemini(prompt, system_prompt, response_format)
         except Exception as exc:
-            logger.error(f"Gemini REST call failed: {exc}")
-
-    if GROQ_API_KEY:
-        try:
-            return _call_groq(prompt, system_prompt, response_format, "llama-3.1-8b-instant")
-        except Exception as exc:
-            logger.error(f"Groq fallback failed: {exc}")
+            logger.error("Gemini call failed: %s", exc)
 
     return None
 
 
-def _call_groq(
-    prompt: str,
-    system_prompt: str | None = None,
-    response_format: str = "text",
-    model: str = "llama-3.1-8b-instant"
-) -> str | None:
-    """Helper to perform Groq API completion."""
-    from groq import Groq
-    try:
-        client = Groq(api_key=GROQ_API_KEY)
-        messages = []
-        if system_prompt:
-            messages.append({"role": "system", "content": system_prompt})
-        messages.append({"role": "user", "content": prompt})
+def _bedrock_client() -> Any:
+    """Create the Bedrock client once. Credentials come from the EC2 instance role."""
+    global _bedrock
+    if _bedrock is None:
+        import boto3
+        from botocore.config import Config
 
-        kwargs: dict[str, Any] = {
-            "model": model,
-            "messages": messages,
-            "temperature": 0.2,
-        }
-        if response_format == "json":
-            kwargs["response_format"] = {"type": "json_object"}
+        _bedrock = boto3.client(
+            "bedrock-runtime",
+            region_name=AWS_REGION,
+            config=Config(connect_timeout=3, read_timeout=20, retries={"max_attempts": 2, "mode": "standard"}),
+        )
+    return _bedrock
 
-        res = client.chat.completions.create(**kwargs)
-        return res.choices[0].message.content
-    except Exception as e:
-        logger.error(f"Groq API call failed: {e}")
-        raise e
+
+def _call_bedrock(prompt: str, system_prompt: str | None, response_format: str) -> str:
+    """Call the configured Bedrock model through the Converse API."""
+    system = [system_prompt] if system_prompt else []
+    if response_format == "json":
+        system.append("Return one valid JSON object and nothing else.")
+
+    request: dict[str, Any] = {
+        "modelId": BEDROCK_MODEL_ID,
+        "messages": [{"role": "user", "content": [{"text": prompt or " "}]}],
+        "inferenceConfig": {"maxTokens": 1500, "temperature": 0.2},
+    }
+    if system:
+        request["system"] = [{"text": text} for text in system]
+
+    content = _bedrock_client().converse(**request)["output"]["message"]["content"]
+    text = "".join(block.get("text", "") for block in content).strip()
+    if response_format == "json" and "{" in text:
+        text = text[text.index("{"):text.rindex("}") + 1]
+    if not text:
+        raise ValueError("Bedrock returned no text")
+    return text
+
+
+def _pause_bedrock_if_refused(exc: Exception) -> None:
+    """Skip Bedrock for a while when AWS refuses access, so each message isn't slowed down."""
+    global _bedrock_retry_at
+    code = getattr(exc, "response", {}).get("Error", {}).get("Code", type(exc).__name__)
+    # An account without Bedrock access gets a ValidationException saying "Operation not allowed".
+    if code in _BEDROCK_REFUSALS or "Operation not allowed" in str(exc):
+        _bedrock_retry_at = time.monotonic() + BEDROCK_PAUSE_SECONDS
+        logger.warning("Bedrock refused access (%s). Trying again in %d minutes.", code, BEDROCK_PAUSE_SECONDS // 60)
+
+
+def _call_gemini(prompt: str, system_prompt: str | None, response_format: str) -> str:
+    """Call Gemini, with one retry when it is overloaded."""
+    contents = []
+    if system_prompt:
+        contents.append({"role": "user", "parts": [{"text": f"System context:\n{system_prompt}"}]})
+        contents.append({"role": "model", "parts": [{"text": "Understood. I will act accordingly."}]})
+    contents.append({"role": "user", "parts": [{"text": prompt}]})
+    payload: dict[str, Any] = {"contents": contents}
+    if response_format == "json":
+        payload["generationConfig"] = {"responseMimeType": "application/json"}
+
+    request = urllib.request.Request(
+        GEMINI_URL,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json", "x-goog-api-key": GEMINI_API_KEY or ""},
+        method="POST",
+    )
+    for attempt in (1, 2):
+        try:
+            with urllib.request.urlopen(request, timeout=15) as response:
+                result = json.loads(response.read().decode("utf-8"))
+            return result["candidates"][0]["content"]["parts"][0]["text"]
+        except urllib.error.HTTPError as exc:
+            if attempt == 2 or exc.code not in (429, 500, 503):
+                raise
+            time.sleep(1)
+    raise RuntimeError("unreachable")
 
 
 def extract_profile_from_text(text: str) -> dict[str, Any]:
@@ -164,7 +207,6 @@ Rules:
             prompt=text,
             system_prompt=system_prompt,
             response_format="json",
-            model="llama-3.1-8b-instant",  # fast, small model — just extraction
         )
         if not response_text:
             return {}

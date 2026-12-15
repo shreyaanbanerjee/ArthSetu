@@ -25,7 +25,7 @@ def shilpi_node(state: dict[str, Any]) -> dict[str, Any]:
 
 
 def _plan_with_llm(raw: str, profile: dict[str, Any], schemes: list[dict[str, Any]], language: str) -> dict[str, Any] | None:
-    """Use Gemini or Groq to build a customized, persona-tailored financial plan."""
+    """Use the LLM to build a customized, persona-tailored financial plan."""
     user_persona = format_user_persona(profile)
     
     schemes_context = ""

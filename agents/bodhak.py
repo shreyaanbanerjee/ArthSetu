@@ -20,7 +20,7 @@ def bodhak_node(state: dict[str, Any]) -> dict[str, Any]:
 
 
 def _decode_with_llm(document_text: str, language: str, profile: dict[str, Any]) -> dict[str, Any] | None:
-    """Use Gemini or Groq to decode financial document tailored to user persona."""
+    """Use the LLM to decode financial document tailored to user persona."""
     user_persona = format_user_persona(profile)
     system_prompt = f"""You are Bodhak, ArthSetu's financial document decoder. Your job is to FIRST classify the document correctly, then explain it in plain language tailored to the user.
 

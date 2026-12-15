@@ -221,12 +221,6 @@ def _get_nemo_rails():
     if _nemo_rails is None:
         import os
         from nemoguardrails import LLMRails, RailsConfig
-        from config import GROQ_API_KEY
-        
-        # We use Groq API key dynamically here just in case it wasn't loaded in env
-        if not os.getenv('GROQ_API_KEY'):
-            os.environ['GROQ_API_KEY'] = GROQ_API_KEY or ""
-            
         config = RailsConfig.from_path(os.path.join(os.path.dirname(__file__), "nemo_config"))
         _nemo_rails = LLMRails(config)
     return _nemo_rails

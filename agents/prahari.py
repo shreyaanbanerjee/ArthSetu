@@ -86,7 +86,7 @@ def prahari_node(state: dict[str, Any]) -> dict[str, Any]:
 
 
 def _llm_triage(raw: str, profile: dict[str, Any]) -> dict[str, Any] | None:
-    """Use Gemini or Groq for fraud triage."""
+    """Use the LLM for fraud triage."""
     user_persona = format_user_persona(profile)
     system_prompt = f"""You are Prahari, ArthSetu's fraud sentinel. Analyze the financial message for potential scams, fraud, or predatory terms.
 
