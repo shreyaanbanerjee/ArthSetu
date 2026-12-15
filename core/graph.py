@@ -32,7 +32,7 @@ class ArthSetuGraph:
     """Small invoke-compatible graph runner for deterministic local execution."""
 
     def invoke(self, state: GraphState) -> GraphState:
-        """Run Sutradhar, selected agents, synthesis, and guardrails."""
+        """Run input guardrails, Sutradhar, selected agents, synthesis and output guardrails."""
         from agents.bodhak import bodhak_node
         from agents.prahari import prahari_node
         from agents.shilpi import shilpi_node
@@ -45,18 +45,18 @@ class ArthSetuGraph:
         state.setdefault("scheme_matches", [])
         state.setdefault("profile_updated_dynamically", False)
         
-        # Extract dynamic profile updates
-        state = extractor_node(state)
-
-        # Pass 1: Classify intent and language
-        state = sutradhar_node(state)
-
-        # Input guardrails — PII redaction, prompt injection, toxicity
+        # Input guardrails first, so no agent or LLM sees unmasked or blocked text
         state = input_guardrail_node(state)
         if state.get("guardrail_blocked"):
             # Hard block: skip all agents and synthesis, return the
             # guardrail's canned response directly
             return state
+
+        # Extract dynamic profile updates
+        state = extractor_node(state)
+
+        # Pass 1: Classify intent and language
+        state = sutradhar_node(state)
 
         # Run selected agents
         for agent_name in route_after_sutradhar(state):

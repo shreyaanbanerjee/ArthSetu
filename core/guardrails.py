@@ -20,14 +20,21 @@ from config import MAX_WHATSAPP_REPLY_CHARS
 MAX_INPUT_CHARS = 2000
 
 # Indian PII patterns
-_AADHAAR_RE = re.compile(r"\b[2-9]\d{3}\s?\d{4}\s?\d{4}\b")              # 12 digits starting 2-9
-_PAN_RE = re.compile(r"\b[A-Z]{5}\d{4}[A-Z]\b")                          # ABCDE1234F
+_AADHAAR_RE = re.compile(r"\b[2-9]\d{3}[ -]?\d{4}[ -]?\d{4}\b")           # 12 digits starting 2-9
+_PAN_RE = re.compile(r"\b[A-Z]{5}\d{4}[A-Z]\b", re.I)                    # ABCDE1234F
 # 9-18 digit account numbers. Indian mobile numbers are left alone because scam detection needs them.
 _BANK_ACCT_RE = re.compile(r"\b(?!(?:91|0)?[6-9]\d{9}\b)\d{9,18}\b")
 # 16-digit cards, and 15-digit American Express cards, with optional spaces or dashes
 _CREDIT_CARD_RE = re.compile(r"\b(?:\d{4}[ -]?\d{4}[ -]?\d{4}[ -]?\d{4}|3[47]\d{2}[ -]?\d{6}[ -]?\d{5})\b")
-_IFSC_RE = re.compile(r"\b[A-Z]{4}0[A-Z0-9]{6}\b")                       # SBIN0001234
+_IFSC_RE = re.compile(r"\b[A-Z]{4}0[A-Z0-9]{6}\b", re.I)                 # SBIN0001234
 _UPI_PIN_RE = re.compile(r"\b(?:upi\s*pin|pin)\s*(?:is\s*:|is|:)?\s*(\d{4,6})\b", re.I)
+# OTP, CVV, and PIN in Indian scripts. The word itself is kept because scam detection needs it.
+_CODE_RE = re.compile(
+    r"((?:\b(?:otp|cvv|cvc|one[ -]time password)\b|ओटीपी|पिन|सीवीवी|ওটিপি|পিন|ઓટીપી|પિન|ਓਟੀਪੀ|ਪਿੰਨ|ਪਿਨ|ஓடிபி|பின் எண்|ఓటీపీ|పిన్|او ٹی پی)"
+    r"\s*(?:(?:number|no\.?|code|is|है|आहे|[:=-])\s*)*)\d{3,8}\b",
+    re.I,
+)
+_CODE_FIRST_RE = re.compile(r"\b\d{4,8}(?=\s+is\s+(?:your|the|my)\b[^.!?]{0,40}\b(?:otp|pin|code|password)\b)", re.I)
 
 # Prompt injection patterns
 _INJECTION_PATTERNS = [
@@ -131,6 +138,11 @@ def input_guardrail_node(state: dict[str, Any]) -> dict[str, Any]:
     return state
 
 
+def redact_pii(text: str) -> str:
+    """Return the text with private details masked."""
+    return _redact_pii(text)[0]
+
+
 def _redact_pii(text: str) -> tuple[str, bool]:
     """Replace Indian PII patterns with safe placeholders.
 
@@ -143,6 +155,11 @@ def _redact_pii(text: str) -> tuple[str, bool]:
     if _UPI_PIN_RE.search(text):
         text = _UPI_PIN_RE.sub(r"[UPI_PIN_REDACTED]", text)
         found = True
+
+    # OTP, CVV and PIN
+    text, after = _CODE_RE.subn(r"\1[CODE_REDACTED]", text)
+    text, before = _CODE_FIRST_RE.subn("[CODE_REDACTED]", text)
+    found = found or bool(after or before)
 
     # Card numbers (before Aadhaar, which would match the first 12 digits)
     if _CREDIT_CARD_RE.search(text):

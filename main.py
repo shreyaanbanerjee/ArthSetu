@@ -244,24 +244,7 @@ async def chat_stream_handler(request: Request) -> StreamingResponse:
             return f"event: {event_type}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
 
         try:
-            # Step 1: Extract profile updates
-            yield sse_event("agent_status", {"agent": "extractor", "status": "running", "label": "Extracting profile data..."})
-            state_result = extractor_node(state)
-            state.update(state_result)
-            yield sse_event("agent_status", {"agent": "extractor", "status": "done"})
-
-            # Step 2: Classify intent
-            yield sse_event("agent_status", {"agent": "sutradhar", "status": "running", "label": "Understanding your message..."})
-            state_result = sutradhar_node(state)
-            state.update(state_result)
-            yield sse_event("agent_status", {
-                "agent": "sutradhar",
-                "status": "done",
-                "intent": state.get("intent", ""),
-                "language": state.get("language", ""),
-            })
-
-            # Step 3: Input guardrails
+            # Step 1: Input guardrails, so no agent or LLM sees unmasked or blocked text
             yield sse_event("agent_status", {"agent": "guardrails_input", "status": "running", "label": "Security screening..."})
             state_result = input_guardrail_node(state)
             state.update(state_result)
@@ -274,6 +257,23 @@ async def chat_stream_handler(request: Request) -> StreamingResponse:
                 })
                 update_session(user_id, state)
                 return
+
+            # Step 2: Extract profile updates
+            yield sse_event("agent_status", {"agent": "extractor", "status": "running", "label": "Extracting profile data..."})
+            state_result = extractor_node(state)
+            state.update(state_result)
+            yield sse_event("agent_status", {"agent": "extractor", "status": "done"})
+
+            # Step 3: Classify intent
+            yield sse_event("agent_status", {"agent": "sutradhar", "status": "running", "label": "Understanding your message..."})
+            state_result = sutradhar_node(state)
+            state.update(state_result)
+            yield sse_event("agent_status", {
+                "agent": "sutradhar",
+                "status": "done",
+                "intent": state.get("intent", ""),
+                "language": state.get("language", ""),
+            })
 
             # Step 4: Run selected agents
             agent_names = route_after_sutradhar(state)

@@ -8,6 +8,7 @@ import time
 from typing import Any
 
 from config import AWS_REGION, BEDROCK_MODEL_ID
+from core.guardrails import redact_pii
 
 logger = logging.getLogger("arthsetu.llm")
 
@@ -79,7 +80,8 @@ def call_llm(
     """
     if BEDROCK_MODEL_ID and time.monotonic() >= _bedrock_retry_at:
         try:
-            return _call_bedrock(prompt, system_prompt, response_format)
+            # Every LLM call passes through here, so nothing can reach the model unmasked.
+            return _call_bedrock(redact_pii(prompt), redact_pii(system_prompt or ""), response_format)
         except Exception as exc:
             _pause_bedrock_if_refused(exc)
             logger.error("Bedrock call failed: %s", exc)
@@ -102,7 +104,7 @@ def _bedrock_client() -> Any:
     return _bedrock
 
 
-def _call_bedrock(prompt: str, system_prompt: str | None, response_format: str) -> str:
+def _call_bedrock(prompt: str, system_prompt: str, response_format: str) -> str:
     """Call the configured Bedrock model through the Converse API."""
     system = [system_prompt] if system_prompt else []
     if response_format == "json":
