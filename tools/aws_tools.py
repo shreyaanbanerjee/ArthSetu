@@ -336,12 +336,11 @@ def get_scam_network_stats() -> dict[str, Any]:
                 # Recent scam alerts
                 try:
                     rows = conn.execute(
-                        "SELECT query, response, intent, timestamp FROM user_conversations "
+                        "SELECT intent, timestamp FROM user_conversations "
                         "WHERE scam_detected = 1 ORDER BY timestamp DESC LIMIT 10"
                     ).fetchall()
                     stats["recent_alerts"] = [
                         {
-                            "query_excerpt": (row["query"] or "")[:100],
                             "intent": row["intent"],
                             "timestamp": row["timestamp"],
                         }

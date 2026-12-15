@@ -13,6 +13,7 @@ os.environ.setdefault("AWS_DEFAULT_REGION", "ap-south-1")
 
 
 APP_ENV: Final[str] = os.getenv("APP_ENV", "production")
+DEBUG: Final[bool] = os.getenv("DEBUG", "false").lower() in {"1", "true", "yes"}
 DEMO_MODE: Final[bool] = os.getenv("DEMO_MODE", "false").lower() in {"1", "true", "yes"}
 API_BASE_URL: Final[str] = os.getenv("API_BASE_URL", "http://localhost:8000")
 FRONTEND_ORIGIN: Final[str] = os.getenv("FRONTEND_ORIGIN", "http://localhost:3000")

@@ -23,8 +23,10 @@ MAX_INPUT_CHARS = 2000
 # Indian PII patterns
 _AADHAAR_RE = re.compile(r"\b[2-9]\d{3}\s?\d{4}\s?\d{4}\b")              # 12 digits starting 2-9
 _PAN_RE = re.compile(r"\b[A-Z]{5}\d{4}[A-Z]\b")                          # ABCDE1234F
-_BANK_ACCT_RE = re.compile(r"\b\d{9,18}\b")                              # 9-18 digit account numbers
-_CREDIT_CARD_RE = re.compile(r"\b(?:\d[ -]*?){13,19}\b")                  # 13-19 digits with optional spaces/dashes
+# 9-18 digit account numbers. Indian mobile numbers are left alone because scam detection needs them.
+_BANK_ACCT_RE = re.compile(r"\b(?!(?:91|0)?[6-9]\d{9}\b)\d{9,18}\b")
+# 16-digit cards, and 15-digit American Express cards, with optional spaces or dashes
+_CREDIT_CARD_RE = re.compile(r"\b(?:\d{4}[ -]?\d{4}[ -]?\d{4}[ -]?\d{4}|3[47]\d{2}[ -]?\d{6}[ -]?\d{5})\b")
 _IFSC_RE = re.compile(r"\b[A-Z]{4}0[A-Z0-9]{6}\b")                       # SBIN0001234
 _UPI_PIN_RE = re.compile(r"\b(?:upi\s*pin|pin)\s*(?:is\s*:|is|:)?\s*(\d{4,6})\b", re.I)
 
@@ -143,6 +145,11 @@ def _redact_pii(text: str) -> tuple[str, bool]:
         text = _UPI_PIN_RE.sub(r"[UPI_PIN_REDACTED]", text)
         found = True
 
+    # Card numbers (before Aadhaar, which would match the first 12 digits)
+    if _CREDIT_CARD_RE.search(text):
+        text = _CREDIT_CARD_RE.sub("[CARD_REDACTED]", text)
+        found = True
+
     # Aadhaar (12 digits)
     if _AADHAAR_RE.search(text):
         text = _AADHAAR_RE.sub("[AADHAAR_REDACTED]", text)
@@ -156,6 +163,11 @@ def _redact_pii(text: str) -> tuple[str, bool]:
     # IFSC code (not truly PII but often accompanies account numbers)
     if _IFSC_RE.search(text):
         text = _IFSC_RE.sub("[IFSC_REDACTED]", text)
+        found = True
+
+    # Bank account numbers (last, so the more specific patterns win)
+    if _BANK_ACCT_RE.search(text):
+        text = _BANK_ACCT_RE.sub("[ACCOUNT_REDACTED]", text)
         found = True
 
     return text, found

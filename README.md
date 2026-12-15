@@ -4,9 +4,9 @@ A financial-safety assistant for people who are new to formal banking. It checks
 
 - **Live demo:** [http://13.206.235.248](http://13.206.235.248), on one AWS EC2 server in Mumbai
 - **Health check:** [http://13.206.235.248/health](http://13.206.235.248/health)
-- **Tests:** 233, run by GitHub Actions on Python 3.10 and 3.11
+- **Tests:** 247, run by GitHub Actions on Python 3.10 and 3.11
 
-> This is a prototype with no user accounts. Don't enter real Aadhaar, PAN or bank details. UPI payments and RBI Sachet reports are simulated.
+> This is a prototype. There are no accounts: each browser gets a private ID in a cookie. Don't enter real Aadhaar, PAN or bank details. UPI payments and RBI Sachet reports are simulated.
 
 ## How a message is handled
 
@@ -15,7 +15,8 @@ Message from the web app
         |
   Extractor and Sutradhar   update the user profile, detect language, pick 1 of 16 intents
         |
-  Input guardrails          mask 6 kinds of PII, block 8 prompt-injection patterns
+  Input guardrails          mask 6 kinds of PII (Aadhaar, PAN, UPI PIN, IFSC, card, account),
+                            block 8 prompt-injection patterns
         |
   Prahari (always runs)     score the message for fraud, then apply the payment rule
   Bodhak / Shilpi / Vivek   run when the intent needs them
@@ -105,9 +106,10 @@ python run_tests.py
 | End-to-end user journeys | 10 |
 | Guardrails | 9 |
 | Agent orchestration | 9 |
+| Visitor privacy | 14 |
 | API endpoints | 8 |
 | Frontend contracts | 7 |
-| **Total** | **233** |
+| **Total** | **247** |
 
 ## API
 
@@ -119,18 +121,20 @@ python run_tests.py
 | `POST` | `/api/v1/chat/stream` | The same, streamed as server-sent events |
 | `POST` | `/api/v1/chat/validate` | Reply plus an evaluation report |
 | `POST` | `/api/v1/eval/validate` | Evaluate any question and answer |
-| `GET`, `POST` | `/api/v1/profile/{user_id}` | Read or update a profile |
-| `GET` | `/api/v1/session/{user_id}` | Latest session state |
-| `GET` | `/api/v1/history/{user_id}` | Recent conversation |
+| `GET`, `POST` | `/api/v1/profile/me` | Read or update your profile |
+| `GET` | `/api/v1/session/me` | Your latest session state |
+| `GET` | `/api/v1/history/me` | Your conversation history |
 | `GET` | `/api/v1/scam-network/stats` | Scam report statistics |
-| `GET` | `/api/v1/cedar/audit` | Policy decision log |
+| `GET` | `/api/v1/cedar/audit` | Your policy decisions |
 | `GET` | `/api/v1/cedar/stats` | Policy decision totals |
 | `GET` | `/api/v1/system/status` | System status |
 
+The server identifies a visitor by the `arthsetu_visitor` cookie and ignores any user ID in a request. Asking for another visitor's data returns 403.
+
 ```bash
-curl -X POST http://13.206.235.248/api/v1/chat \
+curl -c cookies.txt -b cookies.txt -X POST http://13.206.235.248/api/v1/chat \
   -H "Content-Type: application/json" \
-  -d '{"user_id": "demo", "message": "I got a KYC OTP link. Is it safe?", "language": "en"}'
+  -d '{"message": "I got a KYC OTP link. Is it safe?", "language": "en"}'
 ```
 
 ## Repository layout
@@ -144,7 +148,7 @@ policies/    policy specification in Cedar syntax
 lambda/      SQS fraud parser and hourly aggregator
 frontend/    Next.js app
 scripts/     EC2 setup, SAM deploy, OpenSearch seeding
-tests/       233 tests in 15 modules
+tests/       247 tests in 16 modules
 main.py      Starlette app and routes
 ```
 

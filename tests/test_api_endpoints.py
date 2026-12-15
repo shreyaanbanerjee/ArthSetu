@@ -75,7 +75,7 @@ class TestAPIEndpoints(unittest.TestCase):
 
     def test_user_profile_crud(self):
         """GET and POST /api/v1/profile/{user_id} manages user profile."""
-        user_id = "test_api_user"
+        user_id = "me"
         update_payload = {"occupation": "carpenter", "monthly_income_inr": 22000}
         post_resp = self.client.post(f"/api/v1/profile/{user_id}", json=update_payload)
         self.assertEqual(post_resp.status_code, 200)

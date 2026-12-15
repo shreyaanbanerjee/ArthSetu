@@ -28,12 +28,12 @@ cd /opt
 if [ -d "/opt/arthsetu" ]; then
     cd /opt/arthsetu
     git fetch origin
-    git checkout feature/aws-cedar-production
-    git pull origin feature/aws-cedar-production
+    git checkout main
+    git pull origin main
 else
     git clone https://github.com/shreyaanbanerjee/ArthSetu.git /opt/arthsetu
     cd /opt/arthsetu
-    git checkout feature/aws-cedar-production
+    git checkout main
 fi
 
 # Set up Python virtual environment

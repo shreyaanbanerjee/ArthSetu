@@ -295,7 +295,6 @@ export default function ArthSetuApp() {
     try {
       let res: Response | null = null;
       const payload = {
-        user_id: profile.user_id,
         message: textToSend,
         language: profile.language,
         profile_updates: profile,
@@ -306,6 +305,7 @@ export default function ArthSetuApp() {
         try {
           res = await fetch(`${baseUrl}/api/v1/chat`, {
             method: "POST",
+            credentials: "include",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(payload),
           });

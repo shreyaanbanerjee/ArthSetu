@@ -19,9 +19,9 @@ export default function SchemesPage() {
     const apiBase = getApiUrl();
     const res = await fetch(`${apiBase}/api/v1/chat`, {
       method: "POST",
+      credentials: "include",
       headers: { "ngrok-skip-browser-warning": "true","Content-Type": "application/json"},
       body: JSON.stringify({
-        user_id: "citizen_default",
         message: "Which schemes am I eligible for?",
         profile_updates: {occupation, monthly_income_inr: Number(income), land_ownership: occupation === "farmer"},
       }),

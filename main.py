@@ -11,6 +11,7 @@ Includes:
 from __future__ import annotations
 
 import json
+import logging
 import time
 from collections import defaultdict
 from typing import Any
@@ -23,11 +24,36 @@ from starlette.responses import JSONResponse, StreamingResponse
 from starlette.routing import Route
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from config import FRONTEND_ORIGIN
+from config import DEBUG, FRONTEND_ORIGIN
 from core.graph import build_graph
+from core.identity import VisitorMiddleware
 from core.memory import get_latest_session, get_user_profile, update_session, upsert_user_profile
 
+logger = logging.getLogger("arthsetu.api")
+
 graph = build_graph()
+
+
+async def _read_json_object(request: Request) -> dict[str, Any]:
+    """Return the JSON body, or an empty dict if it isn't a JSON object."""
+    try:
+        body = await request.json()
+    except Exception:
+        return {}
+    return body if isinstance(body, dict) else {}
+
+
+def _dict_or_empty(value: Any) -> dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
+def _may_access(request: Request) -> bool:
+    """Visitors may read and change only their own data, as ``me`` or by their own ID."""
+    return request.path_params.get("user_id") in ("me", request.state.user_id)
+
+
+def _forbidden() -> JSONResponse:
+    return JSONResponse({"error": "You can only access your own data. Use 'me' as the user ID."}, status_code=403)
 
 
 # Rate Limiter (Token Bucket)
@@ -128,13 +154,10 @@ async def health_handler(request: Request) -> JSONResponse:
 
 
 async def chat_handler(request: Request) -> JSONResponse:
-    try:
-        body = await request.json()
-    except Exception:
-        body = {}
-    user_id = body.get("user_id", "citizen_default")
-    message = body.get("message", "")
-    profile_updates = body.get("profile_updates", {})
+    body = await _read_json_object(request)
+    user_id = request.state.user_id
+    message = str(body.get("message") or "")
+    profile_updates = _dict_or_empty(body.get("profile_updates"))
 
     profile = get_user_profile(user_id)
     if profile_updates:
@@ -160,10 +183,11 @@ async def chat_handler(request: Request) -> JSONResponse:
     }
     try:
         result = graph.invoke(state)
-    except Exception as exc:
+    except Exception:
+        logger.exception("Chat failed")
         result = {
             **state,
-            "error": str(exc),
+            "error": "internal_error",
             "final_response": "I could not process that fully. Please try again with a shorter message or send the document once more.",
         }
     update_session(user_id, result)
@@ -174,13 +198,10 @@ async def chat_handler(request: Request) -> JSONResponse:
 
 async def chat_stream_handler(request: Request) -> StreamingResponse:
     """Stream real-time agent progression events and the final synthesized response."""
-    try:
-        body = await request.json()
-    except Exception:
-        body = {}
-    user_id = body.get("user_id", "citizen_default")
-    message = body.get("message", "")
-    profile_updates = body.get("profile_updates", {})
+    body = await _read_json_object(request)
+    user_id = request.state.user_id
+    message = str(body.get("message") or "")
+    profile_updates = _dict_or_empty(body.get("profile_updates"))
 
     profile = get_user_profile(user_id)
     if profile_updates:
@@ -301,8 +322,9 @@ async def chat_stream_handler(request: Request) -> StreamingResponse:
                 "cedar_decision": state.get("agent_outputs", {}).get("prahari", {}).get("cedar_decision"),
             })
 
-        except Exception as exc:
-            yield sse_event("error", {"message": str(exc)})
+        except Exception:
+            logger.exception("Streaming chat failed")
+            yield sse_event("error", {"message": "Something went wrong. Please try again."})
 
     return StreamingResponse(
         event_stream(),
@@ -327,46 +349,56 @@ async def scam_network_stats_handler(request: Request) -> JSONResponse:
 # Cedar Audit Trail API
 
 async def cedar_audit_handler(request: Request) -> JSONResponse:
-    """Return the Cedar policy audit trail with decision history."""
+    """Return the visitor's own policy decisions."""
     from core.cedar_engine import get_audit_log
-    user_id = request.query_params.get("user_id")
-    limit = int(request.query_params.get("limit", "50"))
-    entries = get_audit_log(user_id=user_id, limit=limit)
+    try:
+        limit = int(request.query_params.get("limit", "50"))
+    except ValueError:
+        limit = 50
+    entries = get_audit_log(user_id=request.state.user_id, limit=max(1, min(limit, 100)))
     return JSONResponse({"audit_trail": entries, "count": len(entries)})
+
+
+def _public_audit_stats() -> dict[str, Any]:
+    """Return policy totals without the per-user rows."""
+    from core.cedar_engine import get_audit_stats
+    stats = get_audit_stats()
+    stats.pop("recent_blocks", None)
+    return stats
 
 
 async def cedar_stats_handler(request: Request) -> JSONResponse:
     """Return aggregated Cedar policy statistics."""
-    from core.cedar_engine import get_audit_stats
-    return JSONResponse(get_audit_stats())
+    return JSONResponse(_public_audit_stats())
 
 
 # Profile & Session Handlers
 
 async def get_profile_handler(request: Request) -> JSONResponse:
-    user_id = request.path_params.get("user_id", "citizen_default")
-    return JSONResponse(get_user_profile(user_id))
+    if not _may_access(request):
+        return _forbidden()
+    return JSONResponse(get_user_profile(request.state.user_id))
 
 
 async def post_profile_handler(request: Request) -> JSONResponse:
-    user_id = request.path_params.get("user_id", "citizen_default")
-    try:
-        body = await request.json()
-        updates = body.get("updates", body)
-    except Exception:
-        updates = {}
-    return JSONResponse(upsert_user_profile(user_id, updates))
+    if not _may_access(request):
+        return _forbidden()
+    body = await _read_json_object(request)
+    updates = _dict_or_empty(body.get("updates", body))
+    return JSONResponse(upsert_user_profile(request.state.user_id, updates))
 
 
 async def get_session_handler(request: Request) -> JSONResponse:
-    user_id = request.path_params.get("user_id", "citizen_default")
-    return JSONResponse(get_latest_session(user_id))
+    if not _may_access(request):
+        return _forbidden()
+    return JSONResponse(get_latest_session(request.state.user_id))
 
 
 async def get_history_handler(request: Request) -> JSONResponse:
-    user_id = request.path_params.get("user_id", "citizen_default")
+    if not _may_access(request):
+        return _forbidden()
     from core.memory import get_full_history
-    return JSONResponse(get_full_history(user_id))
+    return JSONResponse(get_full_history(request.state.user_id))
 
 
 # Automated AI Evaluation & System Endpoints
@@ -388,13 +420,10 @@ async def eval_validate_handler(request: Request) -> JSONResponse:
 
 async def chat_validate_handler(request: Request) -> JSONResponse:
     """End-to-end chat execution with immediate automated AI validation of the response."""
-    try:
-        body = await request.json()
-    except Exception:
-        body = {}
-    user_id = body.get("user_id", "citizen_default")
-    message = body.get("message", "")
-    profile_updates = body.get("profile_updates", {})
+    body = await _read_json_object(request)
+    user_id = request.state.user_id
+    message = str(body.get("message") or "")
+    profile_updates = _dict_or_empty(body.get("profile_updates"))
     use_llm = bool(body.get("use_llm_judge", False))
 
     profile = get_user_profile(user_id)
@@ -421,10 +450,11 @@ async def chat_validate_handler(request: Request) -> JSONResponse:
     }
     try:
         result = graph.invoke(state)
-    except Exception as exc:
+    except Exception:
+        logger.exception("Chat failed")
         result = {
             **state,
-            "error": str(exc),
+            "error": "internal_error",
             "final_response": "I could not process that fully. Please try again with a shorter message.",
         }
     update_session(user_id, result)
@@ -451,8 +481,7 @@ async def chat_validate_handler(request: Request) -> JSONResponse:
 
 async def system_status_handler(request: Request) -> JSONResponse:
     """Comprehensive system status for monitoring dashboards."""
-    from core.cedar_engine import get_audit_stats
-    cedar_stats = get_audit_stats()
+    cedar_stats = _public_audit_stats()
     return JSONResponse({
         "service": "arthsetu",
         "version": "2.0.0",
@@ -503,17 +532,24 @@ routes = [
     Route("/api/v1/system/status", system_status_handler, methods=["GET"]),
 ]
 
+# The visitor cookie must never be readable from any other site, so "*" is not allowed here.
+allowed_origins = list(dict.fromkeys(
+    origin for origin in (FRONTEND_ORIGIN, "http://localhost:3000", "http://127.0.0.1:3000") if origin and origin != "*"
+))
+
 middleware = [
     Middleware(
         CORSMiddleware,
-        allow_origins=[FRONTEND_ORIGIN, "http://localhost:3000", "http://127.0.0.1:3000", "*"],
-        allow_methods=["*"],
+        allow_origins=allowed_origins,
+        allow_methods=["GET", "POST"],
         allow_headers=["*"],
-    )
+        allow_credentials=True,
+    ),
+    Middleware(VisitorMiddleware),
 ]
 
 # Create the base Starlette app
-_starlette_app = Starlette(debug=True, routes=routes, middleware=middleware)
+_starlette_app = Starlette(debug=DEBUG, routes=routes, middleware=middleware)
 
 # Wrap with security middleware (applied in reverse order — outermost first)
 app = RateLimitMiddleware(

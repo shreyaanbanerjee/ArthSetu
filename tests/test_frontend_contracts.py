@@ -134,7 +134,7 @@ class TestFrontendContracts(unittest.TestCase):
 
     def test_profile_endpoints_contract(self):
         """Verify GET and POST /api/v1/profile/{user_id} contracts."""
-        user_id = "test_profile_contract_user"
+        user_id = "me"
         profile_data = {
             "name": "दिनेश",
             "occupation": "farmer",
