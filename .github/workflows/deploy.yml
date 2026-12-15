@@ -1,10 +1,12 @@
-name: ArthSetu CI/CD & AWS Deployment
+name: ArthSetu CI
 
 on:
   push:
     branches: [ main, feature/*, dev* ]
   pull_request:
     branches: [ main ]
+  # Run by hand from the Actions tab to deploy the SAM stack. Needs AWS secrets.
+  workflow_dispatch:
 
 jobs:
   test:
@@ -41,12 +43,12 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Node.js 18
+      - name: Set up Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: 18
+          node-version: 22
           cache: "npm"
-          cache-dependency-path: frontend/package.json
+          cache-dependency-path: frontend/package-lock.json
 
       - name: Install frontend dependencies
         run: |
@@ -61,7 +63,7 @@ jobs:
   deploy-aws:
     name: Deploy to AWS (ap-south-1)
     needs: [test, frontend-build]
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
 
     steps:
