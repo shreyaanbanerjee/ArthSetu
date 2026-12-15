@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import json
-import re
 from typing import Any
 
 from config import DEFAULT_LANGUAGE, LANGUAGE_MAP, SUTRADHAR_MODEL
 from core.llm import call_llm, format_user_persona
+from core.replies import build_reply, detect_language, has_any, is_about_a_loan, normalise, read_monthly_amounts
 
 
 INTENT_LABELS = [
@@ -28,9 +28,39 @@ INTENT_LABELS = [
     "pwa_link",
     "general",
 ]
-# We'll import json here to ensure it's available for classification/synthesis parsing
-import json
 EMOTION_LABELS = ["calm", "stressed", "urgent", "curious"]
+
+# Checked in order. Latin words must match whole words; other scripts match inside words, because endings change.
+INTENT_KEYWORDS = [
+    ("scam_check", [
+        "otp", "upi pin", "kyc", "fraud", "scam", "fake", "lottery", "refund", "link", "ओटीपी", "धोखा", "फसवणूक", "फ्रॉड", "पिन", "लिंक", "लॉटरी",
+        "ওটিপি", "প্রতারণা", "লটারি", "লিঙ্ক", "ઓટીપી", "છેતરપિંડી", "લોટરી", "લિંક", "ਓਟੀਪੀ", "ਧੋਖਾ", "ਲਾਟਰੀ", "ਲਿੰਕ",
+        "ஓடிபி", "மோசடி", "லாட்டரி", "லிங்க்", "ఓటీపీ", "మోసం", "లాటరీ", "లింక్", "دھوکہ", "دھوکا", "فراڈ", "لاٹری", "لنک",
+    ]),
+    ("document", [
+        "policy", "agreement", "statement", "form 16", "document", "pdf", "decode", "दस्तावेज", "दस्तऐवज", "कागजात", "कागदपत्र", "पॉलिसी",
+        "দলিল", "নথি", "દસ્તાવેજ", "ਦਸਤਾਵੇਜ਼", "ஆவண", "పత్రం", "పత్రాలు", "دستاویز",
+    ]),
+    ("scheme", [
+        "scheme", "yojana", "subsidy", "pm kisan", "pension", "benefit", "योजना", "सब्सिडी", "पेंशन", "पेन्शन", "सहायता", "सरकारी", "अनुदान",
+        "প্রকল্প", "যোজনা", "ভর্তুকি", "પેન્શન", "યોજના", "સબસિડી", "ਯੋਜਨਾ", "ਸਕੀਮ", "ਸਬਸਿਡੀ", "திட்ட", "மானிய", "பென்ஷன்",
+        "పథక", "సబ్సిడీ", "పెన్షన్", "اسکیم", "یوجنا", "سبسڈی", "پنشن",
+    ]),
+    ("budget", [
+        "budget", "expense", "spend", "save", "saving", "बजट", "बजेट", "खर्च", "बचत", "বাজেট", "খরচ", "সঞ্চয়", "બજેટ", "ખર્ચ", "બચત",
+        "ਬਜਟ", "ਖਰਚ", "ਬੱਚਤ", "பட்ஜெட்", "செலவ", "சேமி", "బడ్జెట్", "ఖర్చు", "పొదుపు", "بجٹ", "خرچ", "بچت",
+    ]),
+    ("fasal", [
+        "fasal", "crop", "kisan", "farmer", "harvest", "फसल", "किसान", "खेती", "पीक", "शेतकरी", "शेती", "কৃষক", "ফসল", "ખેડૂત", "પાક",
+        "ਕਿਸਾਨ", "ਫ਼ਸਲ", "ਫਸਲ", "விவசாய", "பயிர்", "రైతు", "పంట", "کسان", "فصل",
+    ]),
+    ("income_flex", ["gig", "daily wage", "variable income", "irregular income", "दिहाड़ी", "मजदूरी", "मजुरी"]),
+    ("score", ["score", "arth score", "health", "स्कोर", "স্কোর", "સ્કોર", "ਸਕੋਰ", "ஸ்கோர்", "స్కోర్", "اسکور"]),
+    ("habit", ["habit", "nudge", "remind", "याद"]),
+    ("paisa_padhai", ["learn", "explain", "samjhao", "what is", "समझाओ", "सिखाओ"]),
+    ("myth", ["myth", "true or false", "sach", "अफवाह", "सच"]),
+    ("pwa_link", ["pwa", "app", "show me the pwa"]),
+]
 
 
 SYSTEM_PROMPT_CLASS = f"""
@@ -43,7 +73,7 @@ Return only valid JSON.
 def sutradhar_node(state: dict[str, Any]) -> dict[str, Any]:
     """Classify the user message and synthesize final response after agents run."""
     raw = state.get("raw_input", "")
-    detected_lang = _detect_language(raw)
+    detected_lang = _detect_language(raw, state.get("language"))
     agent_outputs = state.get("agent_outputs", {})
     profile = state.get("user_profile", {})
 
@@ -63,48 +93,16 @@ def sutradhar_node(state: dict[str, Any]) -> dict[str, Any]:
         )
         state["final_response"] = msg
     elif agent_outputs:
-        state["final_response"] = _synthesize_with_llm(state) or _synthesize_locally(state)
+        answer = _synthesize_with_llm(state)
+        state["local_reply"] = answer is None
+        state["final_response"] = answer or build_reply(state)
     return state
 
 
-_lingua_detector = None
-
-def _get_lingua_detector():
-    global _lingua_detector
-    if _lingua_detector is None:
-        try:
-            from lingua import Language, LanguageDetectorBuilder
-            languages = [
-                Language.ENGLISH, Language.HINDI, Language.MARATHI, 
-                Language.BENGALI, Language.GUJARATI, Language.PUNJABI,
-                Language.TAMIL, Language.TELUGU, Language.URDU
-            ]
-            _lingua_detector = LanguageDetectorBuilder.from_languages(*languages).build()
-        except ImportError:
-            pass
-    return _lingua_detector
-
-def _detect_language(text: str) -> str:
-    """Detect ISO language code with lingua-language-detector (highly accurate)."""
-    import string
-    clean_text = text.strip().lower().strip(string.punctuation)
-    if clean_text in {"hi", "hello", "hey", "test", "pwa", "app"}:
-        return "en"
-        
-    detector = _get_lingua_detector()
-    if detector:
-        try:
-            lang = detector.detect_language_of(text)
-            if lang:
-                code = lang.iso_code_639_1.name.lower()
-                return code if code in LANGUAGE_MAP else DEFAULT_LANGUAGE
-        except Exception:
-            pass
-
-    # Fallback if lingua fails or is missing
-    if re.search(r"[\u0900-\u097F]", text):
-        return "hi"
-    return "en" if re.search(r"[A-Za-z]", text) else DEFAULT_LANGUAGE
+def _detect_language(text: str, preferred: str | None = None) -> str:
+    """Return the language code of the text. ``preferred`` is the language chosen in the profile."""
+    code = detect_language(text, preferred)
+    return code if code in LANGUAGE_MAP else DEFAULT_LANGUAGE
 
 
 def _classify_with_llm(raw: str, detected_lang: str, profile: dict[str, Any]) -> dict[str, str] | None:
@@ -160,25 +158,14 @@ Return only valid JSON.
 
 def _classify_locally(raw: str, detected_lang: str) -> dict[str, str]:
     """Classify intent with deterministic keyword rules."""
+    words = normalise(raw)
+    intent = next((label for label, keywords in INTENT_KEYWORDS if has_any(words, keywords)), "general")
+    if intent in ("general", "pwa_link"):
+        if is_about_a_loan(raw):
+            intent = "plan"
+        elif read_monthly_amounts(raw):
+            intent = "budget"
     text = raw.lower()
-    keyword_intents = [
-        ("scam_check", ["otp", "upi pin", "kyc", "fraud", "scam", "link", "lottery", "refund", "ओटीपी", "धोखा", "पिन", "लिंक", "लॉटरी"]),
-        ("document", ["policy", "agreement", "statement", "form 16", "document", "pdf", "decode", "दस्तावेज", "कागजात", "पॉलिसी"]),
-        ("scheme", ["scheme", "yojana", "subsidy", "pm kisan", "pension", "benefit", "योजना", "सब्सिडी", "पेंशन", "सहायता", "सरकारी"]),
-        ("budget", ["budget", "expense", "spend", "save", "saving", "बजट", "खर्च", "बचत"]),
-        ("fasal", ["fasal", "crop", "kisan", "farmer", "harvest", "फसल", "किसान", "खेती"]),
-        ("income_flex", ["gig", "daily wage", "variable income", "irregular income", "दिहाड़ी", "मजदूरी"]),
-        ("score", ["score", "arth score", "health", "स्कोर"]),
-        ("habit", ["habit", "nudge", "remind", "याद"]),
-        ("paisa_padhai", ["learn", "explain", "samjhao", "what is", "समझाओ", "सिखाओ"]),
-        ("myth", ["myth", "true or false", "sach", "अफवाह", "सच"]),
-        ("pwa_link", ["pwa", "app", "link", "show me the pwa"]),
-    ]
-    intent = "general"
-    for label, words in keyword_intents:
-        if any(word in text for word in words):
-            intent = label
-            break
     emotion = "urgent" if any(word in text for word in ["urgent", "immediately", "now", "abhi", "तुरंत"]) else "calm"
     if any(word in text for word in ["worried", "scared", "problem", "help", "डर", "परेशान"]):
         emotion = "stressed"
@@ -254,70 +241,3 @@ Return only valid JSON with key 'synthesis' only.
         return None
 
 
-def _synthesize_locally(state: dict[str, Any]) -> str:
-    """Create a clear deterministic response from agent outputs."""
-    outputs = state.get("agent_outputs", {})
-    lang = state.get("language", "en")
-    parts: list[str] = [_t(lang, "checked")]
-    prahari = outputs.get("prahari")
-    if prahari:
-        if prahari.get("scam_detected"):
-            flags = prahari.get("red_flags", [])[:4]
-            parts.append(
-                _t(lang, "scam_verdict").format(confidence=prahari.get("confidence"), flags=", ".join(flags) if flags else _t(lang, "generic_flags"))
-            )
-            parts.append(
-                _t(lang, "scam_steps")
-            )
-        elif state.get("intent") == "scam_check" or prahari.get("confidence", 0) >= 0.35 or prahari.get("red_flags"):
-            parts.append(
-                _t(lang, "clear_scam")
-            )
-    bodhak = outputs.get("bodhak")
-    if bodhak:
-        parts.append(str(bodhak.get("plain_summary") or "I decoded the document and listed the key points."))
-        if bodhak.get("one_action_now"):
-            parts.append(f"{_t(lang, 'next_step')}: {bodhak['one_action_now']}")
-    shilpi = outputs.get("shilpi")
-    if shilpi:
-        monthly = shilpi.get("monthly_plan")
-        parts.append(monthly if isinstance(monthly, str) else "I prepared a practical plan based on your income and needs.")
-        roadmap = shilpi.get("action_roadmap") or []
-        if roadmap:
-            parts.append("Next steps: " + " ".join(str(step) for step in roadmap[:3]))
-        schemes = shilpi.get("schemes_to_apply") or []
-        if schemes:
-            names = [item.get("name", str(item)) if isinstance(item, dict) else str(item) for item in schemes[:3]]
-            parts.append(f"{_t(lang, 'schemes')}: {', '.join(names)}.")
-    vivek = outputs.get("vivek")
-    if vivek:
-        score = vivek.get("arth_score", {}).get("score")
-        action = vivek.get("arth_score", {}).get("next_best_action")
-        if score is not None:
-            parts.append(f"{_t(lang, 'score')} {score}/100. {action}")
-    return "\n\n".join(part for part in parts if part).strip() or "I am ready. Send a message, document, or question about money."
-
-
-def _t(language: str, key: str) -> str:
-    """Tiny fallback phrasebook for non-LLM responses."""
-    mr = {
-        "checked": "मी हे काळजीपूर्वक तपासले.",
-        "scam_verdict": "निर्णय: हे धोकादायक वाटते.\n\nकाय करू नका: लिंक उघडू नका आणि OTP, UPI PIN, CVV, आधार किंवा बँक माहिती शेअर करू नका.\n\nविश्वास: {confidence}\nलाल चिन्हे: {flags}",
-        "generic_flags": "घाई लावणे किंवा संवेदनशील माहिती मागणे",
-        "scam_steps": "आता काय करा:\n1. त्या व्यक्तीला उत्तर देऊ नका.\n2. नंबर ब्लॉक/रिपोर्ट करा.\n3. पैसे गेले असल्यास लगेच बँकेशी संपर्क करा.\n4. स्क्रीनशॉट जतन करा.",
-        "clear_scam": "या संदेशात मोठा फसवणुकीचा संकेत दिसत नाही.",
-        "next_step": "पुढचे पाऊल",
-        "schemes": "तपासण्यासारख्या योजना",
-        "score": "तुमचा Arth Score आहे",
-    }
-    en = {
-        "checked": "I checked this carefully.",
-        "scam_verdict": "Verdict: this looks risky.\n\nDo not click the link or share OTP, UPI PIN, CVV, Aadhaar, or bank details.\n\nConfidence: {confidence}\nRed flags: {flags}",
-        "generic_flags": "pressure or sensitive data request",
-        "scam_steps": "What to do now:\n1. Stop replying.\n2. Block/report the number.\n3. If money was deducted, contact your bank immediately.\n4. Save screenshots.",
-        "clear_scam": "I did not find a strong scam signal in this message.",
-        "next_step": "Next step",
-        "schemes": "Useful schemes to check",
-        "score": "Your Arth Score is",
-    }
-    return (mr if language == "mr" else en).get(key, en[key])

@@ -507,7 +507,6 @@ async def system_status_handler(request: Request) -> JSONResponse:
             "rate_limiting",
             "security_headers",
             "pii_redaction",
-            "nemo_guardrails",
             "ai_response_validation",
         ],
     })

@@ -1,19 +1,16 @@
-"""LLM calls: Amazon Bedrock first, Gemini as the backup."""
+"""LLM calls, made only to Amazon Bedrock."""
 
 from __future__ import annotations
 
 import json
 import logging
 import time
-import urllib.error
-import urllib.request
 from typing import Any
 
-from config import AWS_REGION, BEDROCK_MODEL_ID, GEMINI_API_KEY
+from config import AWS_REGION, BEDROCK_MODEL_ID
 
 logger = logging.getLogger("arthsetu.llm")
 
-GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
 BEDROCK_PAUSE_SECONDS = 600
 _BEDROCK_REFUSALS = {"AccessDeniedException", "ResourceNotFoundException", "NoCredentialsError"}
 
@@ -66,8 +63,8 @@ def format_user_persona(profile: dict[str, Any]) -> str:
 
 
 def llm_available() -> bool:
-    """Return True if at least one LLM provider is configured."""
-    return bool(BEDROCK_MODEL_ID or GEMINI_API_KEY)
+    """Return True if a Bedrock model is configured."""
+    return bool(BEDROCK_MODEL_ID)
 
 
 def call_llm(
@@ -76,7 +73,7 @@ def call_llm(
     response_format: str = "text",
     model: str | None = None,
 ) -> str | None:
-    """Ask Amazon Bedrock, then Gemini. Return None if neither answers, so agents use local rules.
+    """Ask Amazon Bedrock. Return None if it is unset or does not answer, so agents use local rules.
 
     ``model`` is accepted for compatibility. The model is set by BEDROCK_MODEL_ID.
     """
@@ -86,12 +83,6 @@ def call_llm(
         except Exception as exc:
             _pause_bedrock_if_refused(exc)
             logger.error("Bedrock call failed: %s", exc)
-
-    if GEMINI_API_KEY:
-        try:
-            return _call_gemini(prompt, system_prompt, response_format)
-        except Exception as exc:
-            logger.error("Gemini call failed: %s", exc)
 
     return None
 
@@ -142,35 +133,6 @@ def _pause_bedrock_if_refused(exc: Exception) -> None:
     if code in _BEDROCK_REFUSALS or "Operation not allowed" in str(exc):
         _bedrock_retry_at = time.monotonic() + BEDROCK_PAUSE_SECONDS
         logger.warning("Bedrock refused access (%s). Trying again in %d minutes.", code, BEDROCK_PAUSE_SECONDS // 60)
-
-
-def _call_gemini(prompt: str, system_prompt: str | None, response_format: str) -> str:
-    """Call Gemini, with one retry when it is overloaded."""
-    contents = []
-    if system_prompt:
-        contents.append({"role": "user", "parts": [{"text": f"System context:\n{system_prompt}"}]})
-        contents.append({"role": "model", "parts": [{"text": "Understood. I will act accordingly."}]})
-    contents.append({"role": "user", "parts": [{"text": prompt}]})
-    payload: dict[str, Any] = {"contents": contents}
-    if response_format == "json":
-        payload["generationConfig"] = {"responseMimeType": "application/json"}
-
-    request = urllib.request.Request(
-        GEMINI_URL,
-        data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json", "x-goog-api-key": GEMINI_API_KEY or ""},
-        method="POST",
-    )
-    for attempt in (1, 2):
-        try:
-            with urllib.request.urlopen(request, timeout=15) as response:
-                result = json.loads(response.read().decode("utf-8"))
-            return result["candidates"][0]["content"]["parts"][0]["text"]
-        except urllib.error.HTTPError as exc:
-            if attempt == 2 or exc.code not in (429, 500, 503):
-                raise
-            time.sleep(1)
-    raise RuntimeError("unreachable")
 
 
 def extract_profile_from_text(text: str) -> dict[str, Any]:

@@ -16,6 +16,7 @@ class GraphState(TypedDict, total=False):
     emotional_register: str
     agent_outputs: dict[str, Any]
     final_response: str
+    local_reply: bool
     tts_audio_b64: Optional[str]
     upi_action: Optional[dict[str, Any]]
     scam_detected: bool

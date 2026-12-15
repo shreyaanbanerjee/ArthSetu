@@ -93,8 +93,8 @@ Do not add any markdown formatting outside the JSON. Return only valid JSON."""
 
 def _plan_locally(raw: str, profile: dict[str, Any], schemes: list[dict[str, Any]]) -> dict[str, Any]:
     """Fallback local budget plan generator."""
-    income = _float(profile.get("monthly_income_inr"), _infer_amount(raw, default=15000))
-    expenses = _float(profile.get("monthly_expenses_inr"), income * 0.72)
+    income = _float(profile.get("monthly_income_inr"), 0.0) or _infer_amount(raw, default=15000)
+    expenses = _float(profile.get("monthly_expenses_inr"), 0.0) or income * 0.72
     debt = _float(profile.get("monthly_debt_emi_inr"), 0.0)
     surplus = max(0.0, income - expenses - debt)
     emergency_save = max(100.0, min(surplus * 0.4, income * 0.1)) if income else 0.0

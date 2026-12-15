@@ -18,9 +18,8 @@ DEMO_MODE: Final[bool] = os.getenv("DEMO_MODE", "false").lower() in {"1", "true"
 API_BASE_URL: Final[str] = os.getenv("API_BASE_URL", "http://localhost:8000")
 FRONTEND_ORIGIN: Final[str] = os.getenv("FRONTEND_ORIGIN", "http://localhost:3000")
 
-# LLM providers. Bedrock is used first when a model is set, then Gemini.
+# LLM provider: Amazon Bedrock. Without a model, the agents use local rules.
 BEDROCK_MODEL_ID: Final[str] = os.getenv("BEDROCK_MODEL_ID", "")
-GEMINI_API_KEY: Final[str | None] = os.getenv("GEMINI_API_KEY")
 
 # Model names
 SUTRADHAR_MODEL: Final[str] = os.getenv("SUTRADHAR_MODEL", "default")

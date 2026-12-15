@@ -9,6 +9,8 @@ from datetime import datetime, timezone
 from typing import Any
 
 from config import APR_WARNING_THRESHOLD, RBI_SACHET_URL
+from core.replies import has_any, normalise
+from tools.scam_words import RULES, URGENT
 
 
 SCAM_PATTERNS: list[dict[str, Any]] = [
@@ -47,7 +49,7 @@ SCAM_PATTERNS: list[dict[str, Any]] = [
 
 def run_scam_detection(text: str) -> dict[str, Any]:
     """Detect known scam signals using weighted regex patterns."""
-    lowered = text.lower()
+    lowered = normalise(text)
     matches: list[dict[str, Any]] = []
     flags: list[str] = []
 
@@ -56,9 +58,16 @@ def run_scam_detection(text: str) -> dict[str, Any]:
             matches.append({"name": pattern["name"], "weight": pattern["weight"]})
             flags.append(_humanise_pattern(pattern["name"]))
 
+    for rule in RULES:
+        if all(has_any(lowered, group) for group in rule["all"]) and not has_any(lowered, rule.get("none", [])):
+            flag = _humanise_pattern(rule["name"])
+            if flag not in flags:
+                matches.append({"name": rule["name"], "weight": rule["weight"]})
+                flags.append(flag)
+
     link_count = len(re.findall(r"https?://|www\.", lowered))
     phone_count = len(re.findall(r"\b\d{10}\b", lowered))
-    urgency_bonus = 0.08 if re.search(r"\b(now|urgent|immediately|तुरंत|जल्दी|last chance)\b", lowered) else 0.0
+    urgency_bonus = 0.08 if re.search(r"\b(now|urgent|immediately|तुरंत|जल्दी|last chance)\b", lowered) or has_any(lowered, URGENT) else 0.0
     link_bonus = min(0.12, link_count * 0.04)
     phone_bonus = min(0.06, phone_count * 0.03)
 
@@ -119,7 +128,7 @@ def report_to_rbi_sachet(scam_type: str, message_excerpt: str, confidence: float
 def extract_loan_terms(text: str) -> dict[str, float | int | None]:
     """Extract rough loan terms from natural text for APR calculation."""
     amounts = [float(value.replace(",", "")) for value in re.findall(r"(?:rs\.?|inr|₹)\s*([0-9][0-9,]*(?:\.\d+)?)", text, flags=re.I)]
-    months_match = re.search(r"(\d{1,3})\s*(month|months|mahine|महीने|माह)", text, flags=re.I)
+    months_match = re.search(r"(\d{1,3})\s*(month|months|mahine|महीन|महिन|माह|মাস|મહિન|ਮਹੀਨ|மாத|నెల|مہین|ماہ)", text, flags=re.I)
     months = int(months_match.group(1)) if months_match else None
     principal = amounts[0] if amounts else None
     repayment = amounts[1] if len(amounts) > 1 else None

@@ -2,18 +2,17 @@
 
 Layer 1 (Input):  PII redaction, prompt-injection detection, toxicity
                   filter, and input-length cap.  Runs BEFORE agents.
-Layer 2 (Output): Hallucination check (Gemini), financial-safety regex,
+Layer 2 (Output): Financial-safety regex,
                   PII-echo prevention, response-length cap, and
                   auto-disclaimer injection.  Runs AFTER synthesis.
 """
 
 from __future__ import annotations
 
-import json
 import re
 from typing import Any
 
-from config import GEMINI_API_KEY, MAX_WHATSAPP_REPLY_CHARS
+from config import MAX_WHATSAPP_REPLY_CHARS
 
 
 # Constants and regex definitions
@@ -183,27 +182,21 @@ def output_guardrail_node(state: dict[str, Any]) -> dict[str, Any]:
 
     flags: list[str] = state.get("guardrail_flags", [])
 
-    # 1. NeMo Guardrails hallucination check
-    checked = _nemo_hallucination_check(response_text, state)
-    if checked is not None:
-        response_text = checked
-        flags.append("hallucination_checked")
-
-    # 2. Financial safety regex cleanup
+    # 1. Financial safety regex cleanup
     response_text = _financial_safety_clean(response_text)
 
-    # 3. PII echo prevention — make sure the LLM didn't reflect PII back
+    # 2. PII echo prevention — make sure the LLM didn't reflect PII back
     response_text, pii_echoed = _redact_pii(response_text)
     if pii_echoed:
         flags.append("pii_echo_stripped")
 
-    # 4. Auto-disclaimer for financial products
-    if _FINANCIAL_PRODUCT_RE.search(response_text):
+    # 3. Auto-disclaimer for financial products. Local replies are fixed text and recommend none.
+    if _FINANCIAL_PRODUCT_RE.search(response_text) and not state.get("local_reply"):
         if "verify details" not in response_text.lower() and "sebi" not in response_text.lower():
             response_text += _DISCLAIMER_EN
             flags.append("disclaimer_added")
 
-    # 5. Response length cap
+    # 4. Response length cap
     max_len = MAX_WHATSAPP_REPLY_CHARS
     if len(response_text) > max_len:
         response_text = response_text[:max_len - 3] + "..."
@@ -212,54 +205,6 @@ def output_guardrail_node(state: dict[str, Any]) -> dict[str, Any]:
     state["final_response"] = response_text
     state["guardrail_flags"] = flags
     return state
-
-_nemo_rails = None
-
-def _get_nemo_rails():
-    """Lazily initialize NeMo Guardrails."""
-    global _nemo_rails
-    if _nemo_rails is None:
-        import os
-        from nemoguardrails import LLMRails, RailsConfig
-        config = RailsConfig.from_path(os.path.join(os.path.dirname(__file__), "nemo_config"))
-        _nemo_rails = LLMRails(config)
-    return _nemo_rails
-
-def _nemo_hallucination_check(response_text: str, state: dict[str, Any]) -> str | None:
-    """Use NeMo Guardrails to detect and block hallucinated financial facts."""
-    try:
-        rails = _get_nemo_rails()
-
-        profile_summary = {
-            k: v for k, v in state.get("user_profile", {}).items()
-            if k in {
-                "monthly_income_inr", "monthly_expenses_inr",
-                "emergency_fund_inr", "monthly_debt_emi_inr",
-                "savings_rate_pct", "occupation", "age",
-                "has_bank_account", "has_informal_debt",
-            }
-        }
-
-        # NeMo Guardrails provides a synchronous wrapper
-        import asyncio
-        loop = asyncio.new_event_loop()
-        res = loop.run_until_complete(
-            rails.generate_async(
-                messages=[
-                    {"role": "user", "content": state.get("raw_input", "Hello")},
-                    {"role": "assistant", "content": response_text}
-                ]
-            )
-        )
-        loop.close()
-        
-        new_text = res.get("content", response_text)
-        if new_text != response_text:
-            return new_text
-        return None
-    except Exception as e:
-        print(f"NeMo Guardrails check failed (non-critical): {e}")
-        return None
 
 
 def _financial_safety_clean(text: str) -> str:

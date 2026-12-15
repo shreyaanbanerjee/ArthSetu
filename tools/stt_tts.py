@@ -64,22 +64,7 @@ def transcribe_audio_local(audio_bytes: bytes, language: str = "hi") -> tuple[st
         finally:
             tmp_path.unlink(missing_ok=True)
     except Exception as e:
-        logger.warning(f"faster-whisper failed: {e}. Falling back to Gemini.")
-        from config import GEMINI_API_KEY
-        if GEMINI_API_KEY:
-            try:
-                import google.generativeai as genai
-                genai.configure(api_key=GEMINI_API_KEY)
-                model = genai.GenerativeModel('gemini-2.5-flash')
-                response = model.generate_content([
-                    "You are a strict transcriber. Transcribe the following audio EXACTLY as spoken. Do NOT translate it to English or any other language. If the audio is in Marathi, output Marathi text in Devanagari script. If Hindi, output Hindi. Output ONLY the transcription, absolutely nothing else.",
-                    {"mime_type": "audio/ogg", "data": audio_bytes}
-                ])
-                text_out = response.text.strip()
-                from agents.sutradhar import _detect_language
-                return text_out, _detect_language(text_out)
-            except Exception as gemini_err:
-                logger.error(f"Gemini fallback failed: {gemini_err}")
+        logger.error("faster-whisper failed: %s", e)
         return "", None
 
 

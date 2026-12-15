@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import unittest
-from unittest.mock import patch
 from core.guardrails import (
     MAX_INPUT_CHARS,
     input_guardrail_node,
@@ -14,13 +13,6 @@ from core.guardrails import (
 
 
 class TestGuardrails(unittest.TestCase):
-    def setUp(self):
-        # Patch out external NeMo LLM calls for lightning-fast deterministic testing
-        self.patcher = patch("core.guardrails._nemo_hallucination_check", return_value=None)
-        self.patcher.start()
-
-    def tearDown(self):
-        self.patcher.stop()
     def test_pii_redaction_aadhaar(self):
         """Redact 12-digit Indian Aadhaar numbers."""
         text = "My Aadhaar is 5421 9876 1234, please check scheme eligibility."

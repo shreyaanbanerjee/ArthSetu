@@ -4,7 +4,7 @@ A financial-safety assistant for people who are new to formal banking. It checks
 
 - **Live demo:** [http://13.206.235.248](http://13.206.235.248), on one AWS EC2 server in Mumbai
 - **Health check:** [http://13.206.235.248/health](http://13.206.235.248/health)
-- **Tests:** 255, run by GitHub Actions on Python 3.10 and 3.11
+- **Tests:** 276, run by GitHub Actions on Python 3.10 and 3.11
 
 > This is a prototype. There are no accounts: each browser gets a private ID in a cookie. Don't enter real Aadhaar, PAN or bank details. UPI payments and RBI Sachet reports are simulated.
 
@@ -34,7 +34,7 @@ Message from the web app
 | **Shilpi** | Matches the user's profile to welfare schemes with fixed eligibility rules |
 | **Vivek** | Calculates the Arth Score (0 to 100) and suggests next steps |
 
-LLM calls go to Amazon Bedrock when `BEDROCK_MODEL_ID` is set, then to Gemini. If neither answers, the agents use local rules. On EC2, Bedrock access comes from the server's IAM role, so no AWS keys are stored.
+LLM calls go only to Amazon Bedrock, when `BEDROCK_MODEL_ID` is set. If it doesn't answer, the agents use local rules and `core/replies.py` writes a short reply in one of 9 languages. On EC2, Bedrock access comes from the server's IAM role, so no AWS keys are stored.
 
 ## Policy rules
 
@@ -107,10 +107,11 @@ python run_tests.py
 | Guardrails | 9 |
 | Agent orchestration | 9 |
 | Visitor privacy | 14 |
-| LLM providers | 8 |
+| Bedrock client | 7 |
+| Replies without an LLM, in 9 languages | 22 |
 | API endpoints | 8 |
 | Frontend contracts | 7 |
-| **Total** | **255** |
+| **Total** | **276** |
 
 ## API
 
@@ -149,7 +150,7 @@ policies/    policy specification in Cedar syntax
 lambda/      SQS fraud parser and hourly aggregator
 frontend/    Next.js app
 scripts/     EC2 setup, SAM deploy, OpenSearch seeding
-tests/       255 tests in 17 modules
+tests/       276 tests in 18 modules
 main.py      Starlette app and routes
 ```
 
@@ -193,7 +194,7 @@ Integrated into the user guide and fraud shield interfaces:
 3. Configure environment variables:
    ```bash
    cp .env.example .env
-   # Edit .env with your keys (BEDROCK_MODEL_ID or GEMINI_API_KEY)
+   # Edit .env with your keys (BEDROCK_MODEL_ID is optional)
    ```
 
 4. Start the backend server:
