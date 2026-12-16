@@ -10,12 +10,13 @@ from typing import Any
 
 from config import APR_WARNING_THRESHOLD, RBI_SACHET_URL
 from core.replies import has_any, normalise
+from tools.scam_warnings import remove_advice
 from tools.scam_words import RULES, URGENT
 
 
 SCAM_PATTERNS: list[dict[str, Any]] = [
     {"name": "kyc_expiry", "weight": 0.86, "regex": r"\bkyc\b.*(?:block|expire|suspend|band|बंद|ब्लॉक)"},
-    {"name": "otp_request", "weight": 0.95, "regex": r"(?:(?:\b(?:otp|one time password|cvv|pin|upi pin)\b|ओटीपी|पिन).*(?:\b(?:share|send|enter|give)\b|शेयर|बताओ|भेज|साझा|पाठवा)|(?:\b(?:share|send|enter|give)\b|शेयर|बताओ|भेज|साझा|पाठवा).*(?:\b(?:otp|one time password|cvv|pin|upi pin)\b|ओटीपी|पिन))"},
+    {"name": "otp_request", "weight": 0.95, "regex": r"(?:(?:\b(?:otp|one time password|cvv|pin|upi pin)\b|ओटीपी|पिन).*(?:\b(?:share|send|enter|give|tell|forward)\b|शेयर|बताओ|भेज|साझा|पाठवा)|(?:\b(?:share|send|enter|give|tell|forward)\b|शेयर|बताओ|भेज|साझा|पाठवा).*(?:\b(?:otp|one time password|cvv|pin|upi pin)\b|ओटीपी|पिन))"},
     {"name": "remote_access", "weight": 0.92, "regex": r"\b(anydesk|teamviewer|screen share|remote access|quicksupport)\b"},
     {"name": "instant_loan_fee", "weight": 0.82, "regex": r"(?:\b(?:processing fees?|advance fees?|loan approved?)\b|पहले.*फीस|प्रोसेसिंग फीस|अग्रिम शुल्क)"},
     {"name": "lottery_prize", "weight": 0.82, "regex": r"\b(lottery|prize|winner|इनाम|लॉटरी)\b"},
@@ -50,16 +51,17 @@ SCAM_PATTERNS: list[dict[str, Any]] = [
 def run_scam_detection(text: str) -> dict[str, Any]:
     """Detect known scam signals using weighted regex patterns."""
     lowered = normalise(text)
+    requests = remove_advice(lowered)
     matches: list[dict[str, Any]] = []
     flags: list[str] = []
 
     for pattern in SCAM_PATTERNS:
-        if re.search(pattern["regex"], lowered, flags=re.IGNORECASE):
+        if re.search(pattern["regex"], requests, flags=re.IGNORECASE):
             matches.append({"name": pattern["name"], "weight": pattern["weight"]})
             flags.append(_humanise_pattern(pattern["name"]))
 
     for rule in RULES:
-        if all(has_any(lowered, group) for group in rule["all"]) and not has_any(lowered, rule.get("none", [])):
+        if all(has_any(requests, group) for group in rule["all"]) and not has_any(requests, rule.get("none", [])):
             flag = _humanise_pattern(rule["name"])
             if flag not in flags:
                 matches.append({"name": rule["name"], "weight": rule["weight"]})

@@ -4,7 +4,7 @@ A financial-safety assistant for people who are new to formal banking. It checks
 
 - **Live demo:** [http://13.206.235.248](http://13.206.235.248), on one AWS EC2 server in Mumbai
 - **Health check:** [http://13.206.235.248/health](http://13.206.235.248/health)
-- **Tests:** 288, run by GitHub Actions on Python 3.10 and 3.11
+- **Tests:** 290, run by GitHub Actions on Python 3.10 and 3.11
 
 > This is a prototype. There are no accounts: each browser gets a private ID in a cookie. Don't enter real Aadhaar, PAN or bank details. UPI payments and RBI Sachet reports are simulated.
 
@@ -101,7 +101,7 @@ python run_tests.py
 | Vernacular fraud detection and flows | 42 |
 | Policy rules | 36 |
 | Welfare scheme eligibility | 30 |
-| Scam engine | 11 |
+| Scam engine | 13 |
 | AWS tools (mocked) | 11 |
 | End-to-end user journeys | 10 |
 | Guardrails | 9 |
@@ -112,7 +112,7 @@ python run_tests.py
 | Replies without an LLM, in 9 languages | 22 |
 | API endpoints | 8 |
 | Frontend contracts | 7 |
-| **Total** | **288** |
+| **Total** | **290** |
 
 ## API
 
@@ -151,7 +151,7 @@ policies/    policy specification in Cedar syntax
 lambda/      SQS fraud parser and hourly aggregator
 frontend/    Next.js app
 scripts/     EC2 setup, SAM deploy, OpenSearch seeding
-tests/       288 tests in 19 modules
+tests/       290 tests in 20 modules
 main.py      Starlette app and routes
 ```
 
